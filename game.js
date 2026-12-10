@@ -1,5 +1,6 @@
 (() => {
   const state = {
+    inBattle: false,
     mode: '1v1_cpu',
     round: 1,
     bossIndex: 0,
@@ -35,6 +36,7 @@
 
   const keys = { left: false, right: false };
 
+  const homeScreen = document.getElementById('home-screen');
   const elSelect = document.getElementById('select-element');
   const rankSelect = document.getElementById('select-rank');
   const bossSelect = document.getElementById('adm-boss-select');
@@ -87,7 +89,6 @@
       weaponLabel: wObj.label
     };
   }
-
   function updateUI() {
     const elem = ELEMENTS_DATA[state.elementIndex];
     const rk = RANKS[state.rankIndex];
@@ -111,16 +112,16 @@
     document.getElementById('current-skill-name').textContent = info.name;
     document.getElementById('current-skill-meta').textContent = `[${elem.name} / ${rk}ランク / ${info.weaponLabel}]`;
 
-    if (state.level >= 10 || state.adminUnlocked) {
-      btnWeaponMode.classList.remove('lock-btn');
-      btnWeaponMode.classList.add('unlocked');
-      btnWeaponMode.textContent = state.isSwordMode ? '⚔️ 魔剣モード中 (切替)' : '🔮 魔法モード中 (切替)';
-    }
+    btnWeaponMode.classList.add('unlocked');
+    btnWeaponMode.textContent = state.isSwordMode ? '⚔️ 魔剣モード中 (切替)' : '🔮 魔法モード中 (切替)';
 
-    const towerBtn = document.getElementById('btn-infinite-tower');
+    document.getElementById('home-style-magic').classList.toggle('active', !state.isSwordMode);
+    document.getElementById('home-style-sword').classList.toggle('active', state.isSwordMode);
+
+    const homeTowerBtn = document.getElementById('home-btn-tower');
     if (state.towerUnlocked || state.adminUnlocked) {
-      towerBtn.disabled = false;
-      towerBtn.textContent = `無限タワー (現在: ${state.towerFloor}階)`;
+      homeTowerBtn.disabled = false;
+      homeTowerBtn.innerHTML = `🗼 無限タワー (現在: ${state.towerFloor}階)<small>エンドレス階層踏破モード</small>`;
     }
   }
 
@@ -130,11 +131,15 @@
     document.getElementById('cutin-tag').textContent = tag;
     overlay.classList.remove('hidden');
     clearTimeout(overlay._tid);
-    overlay._tid = setTimeout(() => overlay.classList.add('hidden'), 1300);
+    overlay._tid = setTimeout(() => overlay.classList.add('hidden'), 1200);
   }
 
   function setupStage() {
     Engine.clearAll();
+    keys.left = false;
+    keys.right = false;
+    state.cooldown = 0.25;
+
     const groundY = Engine.getGroundY();
     p1.x = 55;
     p1.y = groundY - p1.h;
@@ -152,36 +157,40 @@
       p2.maxHp = 100;
       p2.hp = 100;
       p2.elementIndex = Math.floor(Math.random() * ELEMENTS_DATA.length);
-      document.getElementById('p2-name').textContent = state.mode === '1v1_pvp' ? '2P PLAYER' : 'CPU RIVAL';
+      p2.y = groundY - p2.h;
+      document.getElementById('p2-name').textContent = state.mode === '1v1_pvp' ? '2P RIVAL' : 'CPU RIVAL';
       document.getElementById('mode-display').textContent = state.mode === '1v1_pvp' ? '1v1 (2P対戦)' : '1v1 (VS CPU)';
       document.getElementById('stage-display').textContent = `ROUND ${state.round}`;
     } else if (state.mode === 'boss_rush') {
       const boss = BOSS_ROSTER[state.bossIndex];
       p2.isBoss = true;
-      p2.w = 64; p2.h = 88;
+      p2.w = 72; p2.h = 94;
       p2.maxHp = boss.maxHp;
       p2.hp = boss.maxHp;
       p2.elementIndex = boss.elementIndex;
+      p2.y = groundY - p2.h - 65;
       document.getElementById('p2-name').textContent = boss.name;
       document.getElementById('mode-display').textContent = 'ボスラッシュ';
       document.getElementById('stage-display').textContent = `BOSS ${boss.id} / 13`;
     } else if (state.mode === 'infinite_tower') {
       const floorHp = 35000000 + (state.towerFloor - 1) * 3000000;
       p2.isBoss = true;
-      p2.w = 68; p2.h = 92;
+      p2.w = 76; p2.h = 98;
       p2.maxHp = floorHp;
       p2.hp = floorHp;
       p2.elementIndex = (state.towerFloor * 3) % ELEMENTS_DATA.length;
+      p2.y = groundY - p2.h - 70;
       document.getElementById('p2-name').textContent = `タワー守護神・第${state.towerFloor}層`;
       document.getElementById('mode-display').textContent = '無限タワー';
       document.getElementById('stage-display').textContent = `FLOOR ${state.towerFloor}`;
     }
 
-    p2.x = Engine.width - p2.w - 55;
-    p2.y = groundY - p2.h;
+    p2.x = Engine.width - p2.w - 50;
     p2.vx = 0; p2.vy = 0;
+    p2.aiTimer = 0;
     updateUI();
   }
+
   function handleCommandInput() {
     const input = document.getElementById('skill-command-input');
     const raw = input.value.trim();
@@ -230,54 +239,123 @@
     return Math.floor(rankFactor * lvFactor * baseMult * modeScale);
   }
 
+  // ランク(G〜EX)と魔剣(剣・槍・斧・ダガー)で出し方・軌道・規模が劇的に変わる！
   function triggerAttack(ignoreCd = false) {
+    if (!state.inBattle && !ignoreCd) return;
     if (!ignoreCd && !state.noCooldown && state.cooldown > 0) return;
-    state.cooldown = state.noCooldown ? 0 : 0.36;
+    state.cooldown = state.noCooldown ? 0 : 0.35;
     p1.swingTimer = 1.0;
 
     if ((state.mode === '1v1_cpu' || state.mode === '1v1_pvp') && !ignoreCd && Math.random() < 0.01) {
       const keysList = Object.keys(SPECIAL_SKILLS);
-      const randKey = keysList[Math.floor(Math.random() * keysList.length)];
-      triggerSpecialSkill(randKey);
+      triggerSpecialSkill(keysList[Math.floor(Math.random() * keysList.length)]);
       return;
     }
 
     if (state.isSwordMode) {
-      const w = rollMagicSword();
-      state.currentWeaponId = w.id;
+      state.currentWeaponId = rollMagicSword().id;
     }
 
     const elem = ELEMENTS_DATA[state.elementIndex];
     const info = getCurrentSkillInfo();
+    const r = state.rankIndex; // 0(G) 〜 10(EX)
     updateUI();
 
-    Engine.spawnText(p1.x + p1.w / 2, p1.y - 24, info.name, elem.subColor, 1.05);
+    Engine.spawnText(p1.x + p1.w / 2, p1.y - 26, info.name, elem.subColor, 1.05 + r * 0.04);
     Engine.triggerMagicCircle(elem.color);
+    Engine.spawnRing(p1.x + p1.w / 2, p1.y + p1.h / 2, elem.color, 65 + r * 14);
+    if (r >= 6) Engine.triggerShake(6 + r * 1.4);
 
     const totalDmg = calcSkillDamage(info.powerMult);
-    const count = 2 + Math.floor(state.rankIndex * 0.85);
-    const perDmg = Math.max(1, Math.floor(totalDmg / count));
+    const sx = p1.x + p1.w / 2;
+    const sy = p1.y + p1.h / 2;
+    const tx = p2.x + p2.w / 2;
+    const ty = p2.y + p2.h / 2;
 
-    for (let i = 0; i < count; i++) {
-      const spread = (i - (count - 1) / 2) * 0.13;
-      const spd = 11 + state.rankIndex * 0.65;
-      Engine.spawnProjectile({
-        owner: 'p1',
-        kind: state.isSwordMode ? 'sword' : 'orb',
-        x: p1.x + p1.w / 2,
-        y: p1.y + p1.h / 2,
-        vx: Math.cos(spread) * spd * p1.facing,
-        vy: Math.sin(spread) * spd,
-        radius: 10 + state.rankIndex * 2.4,
-        damage: perDmg,
-        color: elem.color,
-        subColor: elem.subColor,
-        life: 100
-      });
+    if (state.isSwordMode) {
+      // 【魔剣モード】武器種によって技の性質が完全変化！
+      if (state.currentWeaponId === 'sword') {
+        // 剣：巨大三日月斬撃波連射
+        const waves = 1 + Math.floor(r / 3);
+        for (let i = 0; i < waves; i++) {
+          Engine.spawnProjectile({
+            owner: 'p1', kind: 'slash', attrId: elem.id,
+            x: sx + i * 18 * p1.facing, y: sy - i * 8,
+            vx: (13 + r * 0.7) * p1.facing, vy: 0,
+            radius: 18 + r * 3.2, damage: Math.floor(totalDmg / waves),
+            color: elem.color, subColor: elem.subColor, pierce: r >= 5, life: 95
+          });
+        }
+      } else if (state.currentWeaponId === 'spear') {
+        // 槍：超高速・貫通光速ランス＋極太閃光
+        Engine.spawnProjectile({
+          owner: 'p1', kind: 'beam', attrId: elem.id,
+          x: sx, y: sy, vx: 22 * p1.facing, vy: 0,
+          radius: 14 + r * 2.5, damage: totalDmg,
+          color: elem.color, subColor: '#ffffff', pierce: true, life: 32
+        });
+      } else if (state.currentWeaponId === 'axe') {
+        // 斧：敵の足元から巨大なエネルギー衝撃柱が連続噴出！
+        const pillars = 2 + Math.floor(r / 2);
+        for (let i = 0; i < pillars; i++) {
+          Engine.spawnProjectile({
+            owner: 'p1', kind: 'pillar', attrId: elem.id,
+            x: tx + (i - (pillars - 1) / 2) * 38, y: Engine.getGroundY(),
+            vx: 0, vy: 0, radius: 16 + r * 1.8, damage: Math.floor(totalDmg / pillars),
+            color: elem.color, subColor: elem.subColor, pierce: true, life: 38
+          });
+        }
+      } else {
+        // ダガー：敵を執拗に追尾する光の短剣乱舞
+        const daggers = 4 + r;
+        for (let i = 0; i < daggers; i++) {
+          const ang = (Math.random() - 0.5) * 2.2;
+          Engine.spawnProjectile({
+            owner: 'p1', kind: 'sword', attrId: elem.id,
+            x: sx, y: sy, vx: Math.cos(ang) * 13 * p1.facing, vy: Math.sin(ang) * 13,
+            radius: 10 + r, damage: Math.floor(totalDmg / daggers),
+            color: elem.color, subColor: '#ffffff', homing: true, life: 120
+          });
+        }
+      }
+    } else {
+      // 【魔法モード】ランク(G→EX)で攻撃形態が4段階に進化！
+      const shotCount = 2 + Math.floor(r * 0.7);
+      for (let i = 0; i < shotCount; i++) {
+        const spread = (i - (shotCount - 1) / 2) * 0.14;
+        const spd = 11 + r * 0.6;
+        Engine.spawnProjectile({
+          owner: 'p1', kind: 'orb', attrId: elem.id,
+          x: sx, y: sy, vx: Math.cos(spread) * spd * p1.facing, vy: Math.sin(spread) * spd,
+          radius: 11 + r * 2.2, damage: Math.floor(totalDmg * 0.5 / shotCount),
+          color: elem.color, subColor: elem.subColor, life: 100
+        });
+      }
+      // Dランク以上：上空からのメテオ・落雷・氷柱の雨（空爆）が追加！
+      if (r >= 3) {
+        const meteors = 2 + Math.floor(r * 0.6);
+        for (let m = 0; m < meteors; m++) {
+          Engine.spawnProjectile({
+            owner: 'p1', kind: 'orb', attrId: elem.id,
+            x: tx + (Math.random() - 0.5) * 140, y: -30 - m * 35,
+            vx: (Math.random() - 0.5) * 2, vy: 14 + r * 0.5,
+            radius: 14 + r * 2, damage: Math.floor(totalDmg * 0.3 / meteors),
+            color: elem.color, subColor: '#ffffff', life: 90
+          });
+        }
+      }
+      // Aランク以上：画面を貫く極太属性レーザービームが同時発射！
+      if (r >= 6) {
+        Engine.spawnProjectile({
+          owner: 'p1', kind: 'beam', attrId: elem.id,
+          x: sx, y: sy, vx: 20 * p1.facing, vy: 0,
+          radius: 22 + (r - 6) * 10, damage: Math.floor(totalDmg * 0.4),
+          color: elem.color, subColor: elem.subColor, pierce: true, life: 36
+        });
+      }
     }
-    Engine.spawnParticles(p1.x + p1.w / 2, p1.y + p1.h / 2, elem.color, 14 + state.rankIndex * 2, 6);
+    Engine.spawnParticles(sx, sy, elem.color, 18 + r * 3, 7);
   }
-
   function triggerSpecialSkill(key) {
     const sp = SPECIAL_SKILLS[key];
     if (!sp) return;
@@ -287,48 +365,34 @@
     if (key === 'sword_magic') {
       showCutin(sp.name, sp.tag);
       Engine.triggerMagicCircle('#ff007f');
-      Engine.triggerShake(18);
+      Engine.triggerShake(20);
+      Engine.spawnRing(p1.x + p1.w / 2, p1.y + p1.h / 2, '#00f2fe', 160);
 
       for (let i = 0; i < 48; i++) {
         const angle = (Math.PI * 2 * i) / 48;
-        const sx = p1.x + p1.w / 2 + Math.cos(angle) * 72;
-        const sy = p1.y + p1.h / 2 + Math.sin(angle) * 72;
+        const sx = p1.x + p1.w / 2 + Math.cos(angle) * 76;
+        const sy = p1.y + p1.h / 2 + Math.sin(angle) * 76;
         const toTarget = Math.atan2((p2.y + p2.h / 2) - sy, (p2.x + p2.w / 2) - sx);
         Engine.spawnProjectile({
-          owner: 'p1',
-          kind: 'sword',
-          x: sx,
-          y: sy,
-          vx: Math.cos(toTarget) * 14,
-          vy: Math.sin(toTarget) * 14,
-          radius: 11,
-          damage: 3 * modeScale,
-          color: '#00f2fe',
-          subColor: '#ffffff',
-          life: 120
+          owner: 'p1', kind: 'sword', attrId: 'light',
+          x: sx, y: sy, vx: Math.cos(toTarget) * 15, vy: Math.sin(toTarget) * 15,
+          radius: 12, damage: 3 * modeScale, color: '#00f2fe', subColor: '#ffffff', life: 120
         });
       }
 
       setTimeout(() => {
-        Engine.triggerShake(26);
+        Engine.triggerShake(28);
         Engine.spawnProjectile({
-          owner: 'p1',
-          kind: 'beam',
-          x: p1.x + p1.w / 2,
-          y: p1.y + p1.h / 2,
-          vx: 20 * p1.facing,
-          vy: 0,
-          radius: 66,
-          damage: 90 * modeScale,
-          color: '#ff00cc',
-          subColor: '#ffff00',
-          pierce: true,
-          life: 55
+          owner: 'p1', kind: 'beam', attrId: 'rainbow',
+          x: p1.x + p1.w / 2, y: p1.y + p1.h / 2,
+          vx: 22 * p1.facing, vy: 0, radius: 74,
+          damage: 95 * modeScale, color: '#ff00cc', subColor: '#ffff00', pierce: true, life: 55
         });
       }, 420);
 
     } else if (key === 'the_world') {
       showCutin(sp.name, sp.tag);
+      Engine.spawnRing(p1.x + p1.w / 2, p1.y + p1.h / 2, '#ffd43b', 220);
       state.timeStopTimer = 4.5;
       Engine.fx.timeStop = true;
       btnThrowKnife.classList.remove('hidden');
@@ -343,9 +407,10 @@
         Engine.fx.timeErase = false;
         p1.x = Math.max(20, Math.min(Engine.width - p1.w - 20, p2.x + (p2.x > Engine.width / 2 ? 46 : -46)));
         p1.facing = p2.x > p1.x ? 1 : -1;
-        Engine.triggerShake(22);
+        Engine.triggerShake(24);
+        Engine.spawnRing(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ff0033', 140);
         damageTarget(p2, 130 * modeScale, '#ff0033', true);
-        Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ff0033', 45, 9);
+        Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ff0033', 50, 9);
       }, 1100);
 
     } else if (key === 'dual_emperor') {
@@ -354,6 +419,7 @@
         return;
       }
       showCutin(sp.name, sp.tag);
+      Engine.fx.activeSpecialWeapon = 'emperor_guns';
       state.emperorBulletsLeft = 120;
       state.emperorTimer = 0;
 
@@ -367,19 +433,22 @@
         p1.y = p2.y;
         p2.vy = -1.6;
         damageTarget(p2, 14 * modeScale, '#74c0fc', false);
-        Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#e0ffff', 10, 6);
+        Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#e0ffff', 12, 6);
 
         if (hits >= 8) {
           clearInterval(combo);
-          Engine.triggerShake(24);
+          Engine.fx.activeSpecialWeapon = 'moon_scythe';
+          p1.swingTimer = 1.0;
+          Engine.triggerShake(26);
+          Engine.spawnRing(p2.x + p2.w / 2, p2.y + p2.h / 2, '#00ffff', 150);
           Engine.spawnText(p2.x + p2.w / 2, p2.y - 36, '★ 月光大鎌・合体一閃 ★', '#00ffff', 1.35);
           damageTarget(p2, 105 * modeScale, '#00ffff', true);
           p2.vy = 16;
+          setTimeout(() => { Engine.fx.activeSpecialWeapon = null; }, 700);
         }
       }, 85);
     }
   }
-
   function throwWorldKnife() {
     if (state.timeStopTimer <= 0) return;
     const modeScale = (state.mode === '1v1_cpu' || state.mode === '1v1_pvp') ? 1 : 240000;
@@ -389,35 +458,25 @@
       const kx = (p2.x + p2.w / 2) - Math.cos(ang) * dist * p1.facing;
       const ky = (p2.y + p2.h / 2) + Math.sin(ang) * dist;
       Engine.spawnProjectile({
-        owner: 'p1',
-        kind: 'knife',
-        x: kx,
-        y: ky,
-        vx: 0,
-        vy: 0,
-        radius: 8,
-        damage: 9 * modeScale,
-        color: '#dee2e6',
-        subColor: '#ffd43b',
-        frozen: true,
-        angle: Math.atan2((p2.y + p2.h / 2) - ky, (p2.x + p2.w / 2) - kx),
-        life: 360
+        owner: 'p1', kind: 'knife', attrId: 'spacetime',
+        x: kx, y: ky, vx: 0, vy: 0, radius: 9,
+        damage: 9 * modeScale, color: '#dee2e6', subColor: '#ffd43b',
+        frozen: true, angle: Math.atan2((p2.y + p2.h / 2) - ky, (p2.x + p2.w / 2) - kx), life: 360
       });
     }
-    Engine.spawnParticles(p1.x + p1.w / 2, p1.y + p1.h / 2, '#ffd43b', 8, 4);
+    Engine.spawnParticles(p1.x + p1.w / 2, p1.y + p1.h / 2, '#ffd43b', 10, 4);
   }
 
   function damageTarget(target, rawDmg, color = '#fff', isCrit = false) {
     if (target === p1 && (state.godMode || state.timeEraseTimer > 0)) return;
-    const finalDmg = target.guarding ? Math.max(1, Math.floor(rawDmg * 0.25)) : Math.floor(rawDmg);
+    const finalDmg = Math.max(1, Math.floor(rawDmg));
     target.hp = Math.max(0, target.hp - finalDmg);
-    Engine.spawnText(target.x + target.w / 2, target.y - 10, finalDmg, isCrit ? '#ffd43b' : color, isCrit ? 1.3 : 1.0);
+    Engine.spawnText(target.x + target.w / 2, target.y - 10, finalDmg, isCrit ? '#ffd43b' : color, isCrit ? 1.35 : 1.0);
     updateUI();
 
     if (target.hp <= 0) {
-      if (target === p2) {
-        onEnemyDefeated();
-      } else {
+      if (target === p2) onEnemyDefeated();
+      else {
         Engine.spawnText(Engine.width / 2, Engine.height * 0.4, 'DEFEAT... リトライ！', '#ff4b2b', 1.5);
         setTimeout(setupStage, 1200);
       }
@@ -425,7 +484,8 @@
   }
 
   function onEnemyDefeated() {
-    Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ffd43b', 55, 9);
+    Engine.spawnParticles(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ffd43b', 65, 10);
+    Engine.spawnRing(p2.x + p2.w / 2, p2.y + p2.h / 2, '#ffd43b', 180);
     state.level += (state.mode === 'boss_rush' || state.mode === 'infinite_tower') ? 5 : 2;
 
     if (state.mode === '1v1_cpu' || state.mode === '1v1_pvp') {
@@ -441,10 +501,7 @@
         state.towerUnlocked = true;
         state.bossIndex = 0;
         showCutin('無限タワーモード解放！', 'ALL 13 BOSSES CLEARED');
-        setTimeout(() => {
-          state.mode = 'infinite_tower';
-          setupStage();
-        }, 1500);
+        setTimeout(() => { state.mode = 'infinite_tower'; setupStage(); }, 1500);
       }
     } else if (state.mode === 'infinite_tower') {
       state.towerFloor++;
@@ -455,37 +512,41 @@
   }
 
   function handleProjectileHit(pr, target) {
-    if (pr.kind === 'knife') {
-      Engine.triggerSlowMotion(0.38);
-    }
-    damageTarget(target, pr.damage, pr.color, pr.kind === 'beam' || pr.kind === 'knife');
-    Engine.spawnParticles(pr.x, pr.y, pr.subColor, 7, 5);
+    if (pr.kind === 'knife') Engine.triggerSlowMotion(0.38);
+    damageTarget(target, pr.damage, pr.color, pr.kind === 'beam' || pr.kind === 'knife' || pr.kind === 'pillar');
+    Engine.spawnParticles(pr.x, pr.y, pr.subColor, 9, 6);
   }
 
   function bindEvents() {
-    elSelect.addEventListener('change', e => { state.elementIndex = Number(e.target.value); updateUI(); });
-    rankSelect.addEventListener('change', e => { state.rankIndex = Number(e.target.value); updateUI(); });
+    document.getElementById('home-style-magic').addEventListener('click', () => { state.isSwordMode = false; updateUI(); });
+    document.getElementById('home-style-sword').addEventListener('click', () => { state.isSwordMode = true; updateUI(); });
 
-    btnWeaponMode.addEventListener('click', () => {
-      if (state.level < 10 && !state.adminUnlocked) {
-        Engine.spawnText(p1.x + 20, p1.y - 20, 'Lv10で魔剣モード解放！', '#ffd43b');
-        return;
-      }
-      state.isSwordMode = !state.isSwordMode;
+    document.querySelectorAll('.home-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        state.mode = btn.dataset.startMode;
+        state.inBattle = true;
+        homeScreen.classList.add('hidden');
+        setupStage();
+      });
+    });
+
+    document.getElementById('btn-back-home').addEventListener('click', () => {
+      state.inBattle = false;
+      Engine.clearAll();
+      homeScreen.classList.remove('hidden');
       updateUI();
     });
 
-    document.getElementById('btn-exec-command').addEventListener('click', handleCommandInput);
-    document.getElementById('skill-command-input').addEventListener('keydown', e => {
-      if (e.key === 'Enter') handleCommandInput();
-    });
+    elSelect.addEventListener('change', e => { state.elementIndex = Number(e.target.value); updateUI(); });
+    rankSelect.addEventListener('change', e => { state.rankIndex = Number(e.target.value); updateUI(); });
+    btnWeaponMode.addEventListener('click', () => { state.isSwordMode = !state.isSwordMode; updateUI(); });
 
-    document.getElementById('btn-toggle-admin').addEventListener('click', () => {
-      document.getElementById('admin-panel').classList.toggle('hidden');
-    });
-    document.getElementById('btn-close-admin').addEventListener('click', () => {
-      document.getElementById('admin-panel').classList.add('hidden');
-    });
+    document.getElementById('btn-exec-command').addEventListener('click', handleCommandInput);
+    document.getElementById('skill-command-input').addEventListener('keydown', e => { if (e.key === 'Enter') handleCommandInput(); });
+    document.getElementById('btn-toggle-admin').addEventListener('click', () => document.getElementById('admin-panel').classList.toggle('hidden'));
+    document.getElementById('btn-close-admin').addEventListener('click', () => document.getElementById('admin-panel').classList.add('hidden'));
+
     document.getElementById('adm-god').addEventListener('click', e => {
       state.godMode = !state.godMode;
       e.target.textContent = `無敵モード: ${state.godMode ? 'ON' : 'OFF'}`;
@@ -501,15 +562,11 @@
       state.level += 10;
       state.rankIndex = Math.min(RANKS.length - 1, Math.floor(state.level / 10));
       rankSelect.value = state.rankIndex;
-      Engine.spawnText(p1.x + 20, p1.y - 30, `LEVEL UP! Lv.${state.level}`, '#00f2fe', 1.2);
+      Engine.spawnText(p1.x + 20, p1.y - 30, `LEVEL UP! Lv.${state.level}`, '#00f2fe', 1.25);
       updateUI();
     });
-    document.getElementById('adm-sss').addEventListener('click', () => {
-      state.rankIndex = 9; rankSelect.value = 9; triggerAttack(true);
-    });
-    document.getElementById('adm-ex').addEventListener('click', () => {
-      state.rankIndex = 10; rankSelect.value = 10; triggerAttack(true);
-    });
+    document.getElementById('adm-sss').addEventListener('click', () => { state.rankIndex = 9; rankSelect.value = 9; triggerAttack(true); });
+    document.getElementById('adm-ex').addEventListener('click', () => { state.rankIndex = 10; rankSelect.value = 10; triggerAttack(true); });
     document.getElementById('adm-skill-random').addEventListener('click', () => {
       const ks = Object.keys(SPECIAL_SKILLS);
       triggerSpecialSkill(ks[Math.floor(Math.random() * ks.length)]);
@@ -520,21 +577,9 @@
     document.getElementById('adm-summon-boss').addEventListener('click', () => {
       state.mode = 'boss_rush';
       state.bossIndex = Number(bossSelect.value);
+      state.inBattle = true;
+      homeScreen.classList.add('hidden');
       setupStage();
-    });
-
-    document.getElementById('btn-mode-menu').addEventListener('click', () => {
-      document.getElementById('mode-modal').classList.remove('hidden');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => {
-      document.getElementById('mode-modal').classList.add('hidden');
-    });
-    document.querySelectorAll('.mode-opt').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.mode = btn.dataset.mode;
-        document.getElementById('mode-modal').classList.add('hidden');
-        setupStage();
-      });
     });
 
     const bindHold = (id, onDown, onUp) => {
@@ -548,11 +593,7 @@
 
     bindHold('btn-left', () => { keys.left = true; }, () => { keys.left = false; });
     bindHold('btn-right', () => { keys.right = true; }, () => { keys.right = false; });
-    bindHold('btn-guard', () => { p1.guarding = true; }, () => { p1.guarding = false; });
-
-    document.getElementById('btn-jump').addEventListener('click', () => {
-      if (p1.y >= Engine.getGroundY() - p1.h - 2) p1.vy = -13.5;
-    });
+    document.getElementById('btn-jump').addEventListener('click', () => { if (p1.y >= Engine.getGroundY() - p1.h - 2) p1.vy = -13.5; });
     document.getElementById('btn-attack').addEventListener('click', () => triggerAttack(false));
     btnThrowKnife.addEventListener('click', throwWorldKnife);
   }
@@ -562,85 +603,78 @@
     const dt = Math.min(0.05, (now - lastTs) / 1000);
     lastTs = now;
 
-    if (state.cooldown > 0) state.cooldown = Math.max(0, state.cooldown - dt);
-    if (p1.swingTimer > 0) p1.swingTimer = Math.max(0, p1.swingTimer - dt * 3.5);
+    if (state.inBattle) {
+      if (state.cooldown > 0) state.cooldown = Math.max(0, state.cooldown - dt);
+      if (p1.swingTimer > 0) p1.swingTimer = Math.max(0, p1.swingTimer - dt * 3.5);
 
-    if (state.emperorBulletsLeft > 0) {
-      state.emperorTimer += dt;
-      while (state.emperorTimer >= 0.04 && state.emperorBulletsLeft > 0) {
-        state.emperorTimer -= 0.04;
-        state.emperorBulletsLeft--;
-        const modeScale = (state.mode === '1v1_cpu' || state.mode === '1v1_pvp') ? 1 : 130000;
-        const spread = (Math.random() - 0.5) * 2.4;
-        Engine.spawnProjectile({
-          owner: 'p1',
-          kind: 'orb',
-          x: p1.x + p1.w / 2,
-          y: p1.y + p1.h / 2 + (state.emperorBulletsLeft % 2 === 0 ? -8 : 8),
-          vx: Math.cos(spread) * 14 * p1.facing,
-          vy: Math.sin(spread) * 14,
-          radius: 6,
-          damage: 2 * modeScale,
-          color: '#ffd43b',
-          subColor: '#ffffff',
-          homing: true,
-          life: 140
-        });
-      }
-    }
-
-    if (state.timeStopTimer > 0) {
-      state.timeStopTimer -= dt;
-      if (state.timeStopTimer <= 0) {
-        state.timeStopTimer = 0;
-        Engine.fx.timeStop = false;
-        btnThrowKnife.classList.add('hidden');
-        Engine.releaseFrozenKnives(p2.x + p2.w / 2, p2.y + p2.h / 2);
-      }
-    }
-
-    const groundY = Engine.getGroundY();
-    if (keys.left) { p1.x -= 5.2; p1.facing = -1; }
-    if (keys.right) { p1.x += 5.2; p1.facing = 1; }
-    p1.x = Math.max(16, Math.min(Engine.width - p1.w - 16, p1.x));
-    p1.vy += 0.68;
-    p1.y += p1.vy;
-    if (p1.y > groundY - p1.h) { p1.y = groundY - p1.h; p1.vy = 0; }
-
-    if (state.timeStopTimer <= 0 && state.timeEraseTimer <= 0) {
-      p2.vy += 0.68;
-      p2.y += p2.vy;
-      if (p2.y > groundY - p2.h) { p2.y = groundY - p2.h; p2.vy = 0; }
-
-      if (state.mode !== '1v1_pvp') {
-        p2.aiTimer += dt;
-        if (p2.aiTimer >= 1.7) {
-          p2.aiTimer = 0;
-          const eElem = ELEMENTS_DATA[p2.elementIndex];
-          const dmg = p2.isBoss ? (14 + state.bossIndex * 2) : 9;
+      if (state.emperorBulletsLeft > 0) {
+        state.emperorTimer += dt;
+        while (state.emperorTimer >= 0.04 && state.emperorBulletsLeft > 0) {
+          state.emperorTimer -= 0.04;
+          state.emperorBulletsLeft--;
+          const modeScale = (state.mode === '1v1_cpu' || state.mode === '1v1_pvp') ? 1 : 130000;
+          const spread = (Math.random() - 0.5) * 2.5;
           Engine.spawnProjectile({
-            owner: 'p2',
-            kind: 'orb',
-            x: p2.x,
-            y: p2.y + p2.h / 2,
-            vx: -8.5,
-            vy: 0,
-            radius: p2.isBoss ? 16 : 11,
-            damage: dmg,
-            color: eElem.color,
-            subColor: eElem.subColor,
-            life: 130
+            owner: 'p1', kind: 'orb', attrId: 'light',
+            x: p1.x + p1.w / 2 + 24 * p1.facing,
+            y: p1.y + p1.h / 2 + (state.emperorBulletsLeft % 2 === 0 ? -8 : 8),
+            vx: Math.cos(spread) * 15 * p1.facing, vy: Math.sin(spread) * 15,
+            radius: 7, damage: 2 * modeScale, color: '#ffd43b', subColor: '#ffffff', homing: true, life: 140
           });
+          if (state.emperorBulletsLeft === 0) Engine.fx.activeSpecialWeapon = null;
         }
       }
-    }
 
-    Engine.updateAndRender(state, p1, p2, handleProjectileHit);
+      if (state.timeStopTimer > 0) {
+        state.timeStopTimer -= dt;
+        if (state.timeStopTimer <= 0) {
+          state.timeStopTimer = 0;
+          Engine.fx.timeStop = false;
+          btnThrowKnife.classList.add('hidden');
+          Engine.releaseFrozenKnives(p2.x + p2.w / 2, p2.y + p2.h / 2);
+        }
+      }
+
+      const groundY = Engine.getGroundY();
+      if (keys.left) { p1.x -= 5.2; p1.facing = -1; }
+      if (keys.right) { p1.x += 5.2; p1.facing = 1; }
+      p1.x = Math.max(16, Math.min(Engine.width - p1.w - 16, p1.x));
+      p1.vy += 0.68;
+      p1.y += p1.vy;
+      if (p1.y > groundY - p1.h) { p1.y = groundY - p1.h; p1.vy = 0; }
+
+      if (state.timeStopTimer <= 0 && state.timeEraseTimer <= 0) {
+        if (!p2.isBoss) {
+          p2.vy += 0.68;
+          p2.y += p2.vy;
+          if (p2.y > groundY - p2.h) { p2.y = groundY - p2.h; p2.vy = 0; }
+        }
+        if (state.mode !== '1v1_pvp') {
+          p2.aiTimer += dt;
+          if (p2.aiTimer >= 2.1) {
+            p2.aiTimer = 0;
+            const eElem = ELEMENTS_DATA[p2.elementIndex];
+            const dmg = p2.isBoss ? (14 + state.bossIndex * 2) : 9;
+            Engine.spawnProjectile({
+              owner: 'p2', kind: p2.isBoss ? 'slash' : 'orb', attrId: eElem.id,
+              x: p2.x, y: p2.y + p2.h / 2, vx: -9.5, vy: p2.isBoss ? 1.8 : 0,
+              radius: p2.isBoss ? 18 : 11,
+              damage: dmg,
+              color: eElem.color,
+              subColor: eElem.subColor,
+              life: 130
+            });
+          }
+        }
+      }
+
+      Engine.updateAndRender(state, p1, p2, handleProjectileHit);
+    }
     requestAnimationFrame(gameLoop);
   }
 
   initSelectors();
   bindEvents();
-  setupStage();
+  updateUI();
   requestAnimationFrame(gameLoop);
 })();
