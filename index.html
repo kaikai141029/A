@@ -3,13 +3,58 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>20属性×魔剣 2Dアクションバトル</title>
+  <title>魔導＆魔剣 2Dアクションバトル</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="game-wrapper">
+    <!-- ホーム画面 -->
+    <div id="home-screen">
+      <div class="home-content">
+        <div class="home-badge">20 ELEMENTS × 220 SKILLS</div>
+        <h1 class="home-title">魔導 ＆ 魔剣バトル<br><span>MAGIC &amp; MAGIC SWORD</span></h1>
+        <p class="home-sub">まずはバトルスタイルを選択して出撃！</p>
+
+        <div class="style-select-row">
+          <button id="home-style-magic" class="style-btn active" type="button">
+            🔮 魔法モード
+            <small>20属性の極大魔法を放つ</small>
+          </button>
+          <button id="home-style-sword" class="style-btn" type="button">
+            ⚔️ 魔剣モード
+            <small>剣・槍・斧・ダガー召喚</small>
+          </button>
+        </div>
+
+        <div class="home-menu">
+          <button class="home-btn btn-1v1" data-start-mode="1v1_cpu" type="button">
+            🔥 1v1 対戦 (VS CPU)
+            <small>HP100の真剣勝負・1%でアドミン技発動</small>
+          </button>
+          <button class="home-btn btn-pvp" data-start-mode="1v1_pvp" type="button">
+            👥 1v1 ローカル対戦 (2P)
+            <small>スマホ1台で2人対戦</small>
+          </button>
+          <button class="home-btn btn-boss" data-start-mode="boss_rush" type="button">
+            👑 ボスラッシュ (全13体連戦)
+            <small>空中浮遊する歴代ボス(HP900万〜3,300万)を討伐</small>
+          </button>
+          <button class="home-btn btn-tower" id="home-btn-tower" data-start-mode="infinite_tower" type="button" disabled>
+            🔒 無限タワー (13体目撃破で解放)
+            <small>エンドレス階層踏破モード</small>
+          </button>
+        </div>
+
+        <div class="home-footer-note">
+          ※バトル中の技入力欄に「admin」または「アドミン」で隠し機能解放
+        </div>
+      </div>
+    </div>
+
+    <!-- メイン描画キャンバス -->
     <canvas id="battle-canvas"></canvas>
 
+    <!-- カットイン演出 -->
     <div id="cutin-overlay" class="hidden">
       <div class="cutin-bg"></div>
       <div class="cutin-card">
@@ -18,6 +63,7 @@
       </div>
     </div>
 
+    <!-- 上部バトルHUD -->
     <header id="hud-top">
       <div class="hp-panel p1-panel">
         <div class="status-row">
@@ -33,7 +79,7 @@
       <div class="center-info">
         <div id="mode-display">1v1 (VS CPU)</div>
         <div id="stage-display">ROUND 1</div>
-        <button id="btn-mode-menu" class="mini-btn">モード切替</button>
+        <button id="btn-back-home" class="mini-btn" type="button">🏠 ホームへ</button>
       </div>
 
       <div class="hp-panel p2-panel">
@@ -48,6 +94,7 @@
       </div>
     </header>
 
+    <!-- 技検索・コマンド入力バー -->
     <section id="command-bar">
       <input
         type="text"
@@ -55,58 +102,47 @@
         placeholder="技名を入力 (例: ザ・ワールド / ソード&マジック / admin)"
         autocomplete="off"
       />
-      <button id="btn-exec-command">発動 / 検索</button>
-      <button id="btn-toggle-admin" class="admin-btn hidden">ADMIN</button>
+      <button id="btn-exec-command" type="button">発動 / 検索</button>
+      <button id="btn-toggle-admin" class="admin-btn hidden" type="button">ADMIN</button>
     </section>
 
+    <!-- 隠しアドミンメニュー -->
     <aside id="admin-panel" class="hidden">
       <div class="admin-header">
         <span>⚡ ADMIN MENU (権限解放済)</span>
-        <button id="btn-close-admin">×</button>
+        <button id="btn-close-admin" type="button">×</button>
       </div>
       <div class="admin-grid">
-        <button id="adm-god" class="adm-toggle">無敵モード: OFF</button>
-        <button id="adm-nocd" class="adm-toggle">クールタイム無し: OFF</button>
-        <button id="adm-lvup">無限レベルアップ (+10)</button>
-        <button id="adm-sss">SSS技 ワンボタン</button>
-        <button id="adm-ex">EX技 ワンボタン</button>
-        <button id="adm-skill-random">アドミン技 ランダム発動</button>
+        <button id="adm-god" class="adm-toggle" type="button">無敵モード: OFF</button>
+        <button id="adm-nocd" class="adm-toggle" type="button">クールタイム無し: OFF</button>
+        <button id="adm-lvup" type="button">無限レベルアップ (+10)</button>
+        <button id="adm-sss" type="button">SSS技 ワンボタン</button>
+        <button id="adm-ex" type="button">EX技 ワンボタン</button>
+        <button id="adm-skill-random" type="button">アドミン技 ランダム発動</button>
       </div>
       <div class="admin-specials">
         <span>特別技ダイレクト発動:</span>
         <div class="special-btn-row">
-          <button data-special="sword_magic">ソード＆マジック</button>
-          <button data-special="the_world">ザ・ワールド</button>
-          <button data-special="king_crimson">キング・クリムゾン</button>
-          <button data-special="dual_emperor">二刀流エンペラー</button>
-          <button data-special="moonlight_dagger">月光のダガー</button>
+          <button data-special="sword_magic" type="button">ソード＆マジック</button>
+          <button data-special="the_world" type="button">ザ・ワールド</button>
+          <button data-special="king_crimson" type="button">キング・クリムゾン</button>
+          <button data-special="dual_emperor" type="button">二刀流エンペラー</button>
+          <button data-special="moonlight_dagger" type="button">月光のダガー</button>
         </div>
       </div>
       <div class="admin-boss-row">
         <select id="adm-boss-select"></select>
-        <button id="adm-summon-boss">ボス召喚</button>
+        <button id="adm-summon-boss" type="button">ボス召喚</button>
       </div>
     </aside>
 
-    <div id="mode-modal" class="modal hidden">
-      <div class="modal-box">
-        <h3>ゲームモード選択</h3>
-        <button class="mode-opt" data-mode="1v1_cpu">1v1 対戦 (VS CPU / HP100)</button>
-        <button class="mode-opt" data-mode="1v1_pvp">1v1 対戦 (2Pローカル対戦)</button>
-        <button class="mode-opt" data-mode="boss_rush">ボスラッシュ (全13体 / HP900万〜)</button>
-        <button class="mode-opt" id="btn-infinite-tower" data-mode="infinite_tower" disabled>
-          無限タワー (13体目撃破で解放)
-        </button>
-        <button id="btn-close-modal" class="close-modal">閉じる</button>
-      </div>
-    </div>
-
+    <!-- 下部アクション＆属性・ランク操作パネル -->
     <footer id="controls-footer">
       <div class="selector-bar">
         <select id="select-element" aria-label="属性選択"></select>
         <select id="select-rank" aria-label="ランク選択"></select>
-        <button id="btn-weapon-mode" class="lock-btn" title="Lv10で解放">
-          🔒 魔剣モード (Lv10)
+        <button id="btn-weapon-mode" class="unlocked" type="button">
+          🔮 魔法モード中 (切替)
         </button>
       </div>
 
@@ -117,15 +153,14 @@
 
       <div class="action-pad">
         <div class="move-pad">
-          <button id="btn-left" class="ctrl-btn">◀</button>
-          <button id="btn-jump" class="ctrl-btn">▲</button>
-          <button id="btn-right" class="ctrl-btn">▶</button>
+          <button id="btn-left" class="ctrl-btn" type="button">◀</button>
+          <button id="btn-jump" class="ctrl-btn" type="button">▲</button>
+          <button id="btn-right" class="ctrl-btn" type="button">▶</button>
         </div>
 
         <div class="skill-pad">
-          <button id="btn-throw-knife" class="knife-btn hidden">🔪 ナイフを投げる</button>
-          <button id="btn-guard" class="ctrl-btn guard-btn">ガード</button>
-          <button id="btn-attack" class="ctrl-btn atk-btn">技発動！</button>
+          <button id="btn-throw-knife" class="knife-btn hidden" type="button">🔪 ナイフ投擲</button>
+          <button id="btn-attack" class="ctrl-btn atk-btn" type="button">🔥 技発動！</button>
         </div>
       </div>
     </footer>
